@@ -1,0 +1,10 @@
+bin/
+
+# test fixtures, but keep empty role folders in git
+_fs/*
+!_fs/client/
+!_fs/server/
+_fs/client/*
+!_fs/client/.gitkeep
+_fs/server/*
+!_fs/server/.gitkeep
