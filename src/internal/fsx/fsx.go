@@ -9,11 +9,22 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+
+	"grzelak.com/gosync/src/internal/tools"
 )
+
+//
+// 	Fullfile:
+//		AI_RW: spawned and modified along
+//
 
 type Spec struct {
 	Count int
 	Size  int
+}
+
+func (s Spec) String() string {
+	return fmt.Sprintf("%dx%s", s.Count, tools.HumanSize(s.Size))
 }
 
 var Specs = []Spec{
@@ -23,51 +34,24 @@ var Specs = []Spec{
 	{Count: 256, Size: 4 << 10}, // 4 KB
 }
 
-// MaxPerDir is the maximum number of files kept directly in a single
-// directory. Larger groups are spread over subdirectories, at most
-// MaxDirs of them.
 const (
 	MaxPerDir = 16
 	MaxDirs   = 16
 )
 
-// prefixList holds interesting name prefixes.
-var prefixList = []string{
+var PrefixN int
+var PrefixCount = map[string]int{}
+var PrefixS = []string{
 	"sigma", "spiulkolot", "essa", "szponty", //
 	"stopy", "antylopy", "jenoty", "obserwowaly", //
 	"koty", "holo", "tu", "zimia",
 }
 
-// Prefixes maps every prefix from prefixList to the counter of names
-// already generated from that prefix.
-var Prefixes = map[string]int{}
-
 func init() {
-	for _, p := range prefixList {
-		Prefixes[p] = 0
+	PrefixN = len(PrefixS)
+	for _, p := range PrefixS {
+		PrefixCount[p] = 0
 	}
-}
-
-// name returns a unique file name: a random prefix followed by its
-// previous counter value, e.g. "quasar_0.bin". The prefix counter is
-// then incremented.
-func name() string {
-	prefix := prefixList[rand.IntN(len(prefixList))]
-	prev := Prefixes[prefix]
-	Prefixes[prefix] = prev + 1
-	return fmt.Sprintf("%s_%d.bin", prefix, prev)
-}
-
-// Generate spawns the full Specs tree under root. Each spec gets its own
-// named subdirectory; groups larger than MaxPerDir are spread over at
-// most MaxDirs numbered subdirectories of at most MaxPerDir files each.
-func Generate(root string) error {
-	for _, spec := range Specs {
-		if err := spawnSpec(root, spec); err != nil {
-			return fmt.Errorf("spawn %s: %w", spec.String(), err)
-		}
-	}
-	return nil
 }
 
 func spawnSpec(root string, spec Spec) error {
@@ -80,8 +64,15 @@ func spawnSpec(root string, spec Spec) error {
 			return fmt.Errorf("spec %s needs %d dirs, max %d", spec, numDirs, MaxDirs)
 		}
 	}
-	perDir := (spec.Count + numDirs - 1) / numDirs
+	var nameFn = func() string {
+		var idx = rand.IntN(PrefixN)
+		key := PrefixS[idx]
+		prev := PrefixCount[key]
+		PrefixCount[key] = prev + 1
+		return fmt.Sprintf("%s_%d.bin", key, prev)
+	}
 
+	perDir := (spec.Count + numDirs - 1) / numDirs
 	for i := range spec.Count {
 		fileDir := dir
 		if numDirs > 1 {
@@ -90,16 +81,17 @@ func spawnSpec(root string, spec Spec) error {
 		if err := os.MkdirAll(fileDir, 0o755); err != nil {
 			return err
 		}
-		if err := writeRandom(filepath.Join(fileDir, name()), spec.Size); err != nil {
+		var newPath = filepath.Join(fileDir, nameFn())
+		if err := randomContent(newPath, spec.Size); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
-// writeRandom creates path filled with size bytes of random data,
-// written in chunks to keep memory usage bounded.
-func writeRandom(path string, size int) error {
+// writes random random data to file
+func randomContent(path string, size int) error {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
@@ -120,19 +112,22 @@ func writeRandom(path string, size int) error {
 	return f.Close()
 }
 
-// String returns a human-readable spec name used as directory name,
-// e.g. "4x16MB", "256x4KB".
-func (s Spec) String() string {
-	return fmt.Sprintf("%dx%s", s.Count, humanSize(s.Size))
-}
-
-func humanSize(size int) string {
-	switch {
-	case size >= 1<<20:
-		return fmt.Sprintf("%dMB", size>>20)
-	case size >= 1<<10:
-		return fmt.Sprintf("%dKB", size>>10)
-	default:
-		return fmt.Sprintf("%dB", size)
+// ---- fs spawn zone ---
+func RandoSpawn(root string, leaf string, l tools.Logos) error {
+	var dir = filepath.Join(root, leaf)
+	if err := os.RemoveAll(dir); err != nil {
+		return err
 	}
+
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	for _, spec := range Specs {
+		if err := spawnSpec(dir, spec); err != nil {
+			return fmt.Errorf("spawn %s: %w", spec.String(), err)
+		}
+		l.Logf("+++ spawned %s\n", spec.String())
+	}
+	return nil
 }

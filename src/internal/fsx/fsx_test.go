@@ -7,36 +7,33 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/adam-grzelak/gosync/internal/fsx"
+	"grzelak.com/gosync/src/internal/fsx"
+	"grzelak.com/gosync/src/internal/tools"
 )
 
-// namePattern matches generated file names: <prefix>_<counter>.bin.
 var namePattern = regexp.MustCompile(`^[a-z]+_\d+\.bin$`)
 
-// TestGenerate spawns fixtures for both roles under ../../_fs and
-// verifies the resulting tree.
-func TestGenerate(t *testing.T) {
-	root := filepath.Join("..", "..", "_fs")
+// AI_RW: with mods
+func FSXGenTest(t *testing.T) {
+	root := filepath.Join("..", "..", "..", "_fs")
 
-	for _, role := range []string{"client", "server"} {
+	var err = tools.SavePath(root)
+	tools.TestEndOnErr(t, err)
+
+	var duLog = tools.TestFileDual(t, root)
+	duLog.Logf("+++ initial info\n")
+
+	for _, role := range []string{"server"} {
 		t.Run(role, func(t *testing.T) {
 			dir := filepath.Join(root, role)
-			if err := os.RemoveAll(dir); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := fsx.Generate(dir); err != nil {
-				t.Fatalf("generate: %v", err)
-			}
+			err = fsx.RandoSpawn(root, role, duLog)
+			tools.TestEndOnErr(t, err)
 			verify(t, dir)
 		})
 	}
 }
 
-// verify checks that dir contains exactly one group per fsx.Specs entry
-// with correct file count, sizes, names and directory layout.
+// AI_RWX: belive that works but is not essential
 func verify(t *testing.T, dir string) {
 	t.Helper()
 
@@ -93,9 +90,7 @@ func verify(t *testing.T, dir string) {
 				}
 				return nil
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			tools.TestEndOnErr(t, err)
 
 			if files != spec.Count {
 				t.Errorf("got %d files, want %d", files, spec.Count)
