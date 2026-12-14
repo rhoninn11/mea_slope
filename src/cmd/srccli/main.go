@@ -21,5 +21,17 @@ func main() {
 	defer conn.Close()
 	log.Printf("conn: connected to %s", conn.RemoteAddr())
 
+	// Keep the tunnel open so the session stays observable.
+	buf := make([]byte, 4096)
+	for {
+		n, err := conn.Read(buf)
+		if n > 0 {
+			log.Printf("conn: <- %q", buf[:n])
+		}
+		if err != nil {
+			log.Printf("conn: tunnel closed: %v", err)
+			return
+		}
+	}
 	// TODO: handshake and tunnel logic.
 }

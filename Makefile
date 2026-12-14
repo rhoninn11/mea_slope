@@ -4,23 +4,26 @@ BIN_DIR := bin
 
 all: build
 
-build: bin/antena bin/conn
+build: bin/srccli bin/dstcli bin/sandbox
 
 # TODO: maybe use variants?
-bin/antena:
-	go build -o $(BIN_DIR)/antena ./cmd/antena
+bin/srccli:
+	go build -o $(BIN_DIR)/srccli ./src/cmd/srccli
+	
+bin/dstcli:
+	go build -o $(BIN_DIR)/dstcli ./src/cmd/dstcli
 
-bin/conn:
-	go build -o $(BIN_DIR)/conn ./cmd/conn
+bin/sandbox:
+	go build -o $(BIN_DIR)/sandbox ./src/cmd/sandbox
 
 ## conn: run the client
 ## antena: run the server
 ## sanbox: cmd for sanbox run
-conn:
-	go run .src/cmd/conn
+srccli:
+	go run ./src/cmd/srccli
 
-antena:
-	go run ./src/cmd/antena
+dstcli:
+	go run ./src/cmd/dstcli
 
 sandbox:
 	go run ./src/cmd/sandbox

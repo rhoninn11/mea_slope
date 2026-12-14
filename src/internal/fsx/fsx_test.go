@@ -20,7 +20,7 @@ func FSXGenTest(t *testing.T) {
 	var err = tools.SavePath(root)
 	tools.TestEndOnErr(t, err)
 
-	var duLog = tools.TestFileDual(t, root)
+	var duLog = tools.DualTestFile(t, root)
 	duLog.Logf("+++ initial info\n")
 
 	for _, role := range []string{"server"} {

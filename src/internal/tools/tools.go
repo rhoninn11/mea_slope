@@ -63,14 +63,23 @@ func LFromPath(toLog string) (Logos, error) {
 //
 
 // also fit interface
-func TestFileDual(t *testing.T, rootPath string) *DualLogger {
+func DualTestFile(t *testing.T, rootPath string) *DualLogger {
 	toLog := path.Join(rootPath, "test.log")
-	hmm, err := os.Create(toLog)
+	writable, err := os.Create(toLog)
 	TestEndOnErr(t, err)
 
 	return &DualLogger{
-		fl: Logable{log.New(hmm, "", 0)},
+		fl: Logable{log.New(writable, "", 0)},
 		t:  t,
+	}
+}
+func DualStdoutFile(toLog string) *DualLogger {
+	writable, err := os.Create(toLog)
+	ExitOnErr(err, "no log file, sorry")
+
+	return &DualLogger{
+		fl: Logable{log.New(writable, "", 0)},
+		t:  Logable{log.New(os.Stdout, "", 0)},
 	}
 }
 
