@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -61,19 +62,35 @@ func main() {
 	defer stop()
 
 	var spine = SpineIntem{ctx: ctx, logos: logos}
+	cmdBld := exec.CommandContext(spine.ctx, "make", "rebuild")
+	cmdBld.Stdout = os.Stdout
+	cmdBld.Stderr = os.Stdout
+	err = cmdBld.Run()
+	tools.ExitOnErr(err, "bins build failed")
 
-	cmd := exec.CommandContext(spine.ctx, "make", "dstcli")
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stdout
+	cmdDst := exec.CommandContext(spine.ctx, "bin/dstcli")
+	cmdDst.Stdout = os.Stdout
+	cmdDst.Stderr = os.Stdout
+	finishedDst := windUp(cmdDst, logos)
 
-	finished := windUp(cmd, logos)
-	time.Sleep(time.Millisecond * 500)
+	cmdSrc := exec.CommandContext(spine.ctx, "bin/srccli")
+	cmdSrc.Stdout = os.Stdout
+	cmdSrc.Stderr = os.Stdout
+	finishedSrc := windUp(cmdSrc, logos)
 
-	if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
-		logos.Logf("!!! ERROR: failed to send SIGINT")
-		return
+	time.Sleep(time.Millisecond * 5000)
+
+	var fail = false
+	for _, cmd := range []*exec.Cmd{cmdSrc, cmdDst} {
+		if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
+			logos.Logf("!!! ERROR: failed to send SIGINT\n")
+			fail = true
+		} else {
+			fmt.Printf("+++ signal send\n")
+		}
 	}
 
-	<-finished
-	logos.Logf("+++ INFO: cmd finished")
+	<-finishedDst
+	<-finishedSrc
+	logos.Logf("+++ INFO: cmd finished | %v\n", fail)
 }

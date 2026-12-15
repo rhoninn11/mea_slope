@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+var logos *log.Logger
+
+func init() {
+	logos = log.New(log.Default().Writer(), ">DST | ", 0)
+}
+
 func main() {
 	addr := flag.String("addr", ":7777", "listen address")
 	flag.Parse()
@@ -20,7 +26,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("INFO: listen: %v", err)
 	}
-	log.Printf("INFO: listening on %s", ln.Addr())
+
+	logos.Printf("INFO: listening on %s", ln.Addr())
 
 	const MAX_TICK = 10
 	go func() {
@@ -28,7 +35,7 @@ func main() {
 		var n int = 0
 		for n < MAX_TICK {
 			_ = <-ticker.C
-			log.Printf("INFO: time ticks %d\n", n)
+			logos.Printf("INFO: time ticks %d\n", n)
 			n += 1
 		}
 	}()
@@ -37,10 +44,10 @@ func main() {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			log.Printf("INFO: accept: %v", err)
+			logos.Printf("INFO: accept: %v", err)
 			continue
 		}
-		log.Printf("INFO: client connected: %s", conn.RemoteAddr())
+		logos.Printf("INFO: client connected: %s", conn.RemoteAddr())
 		go handle(conn)
 	}
 }
@@ -50,8 +57,8 @@ func handle(conn net.Conn) {
 	// Plain-text commands, one per line, e.g. "sync path/to/file".
 	sc := bufio.NewScanner(conn)
 	for sc.Scan() {
-		log.Printf("antena: cmd from %s: %q", conn.RemoteAddr(), sc.Text())
+		logos.Printf("INFO: cmd from %s: %q", conn.RemoteAddr(), sc.Text())
 		// TODO: handshake and tunnel logic, act on commands.
 	}
-	log.Printf("antena: client gone: %s", conn.RemoteAddr())
+	logos.Printf("INFO: client gone: %s", conn.RemoteAddr())
 }

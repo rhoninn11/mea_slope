@@ -6,6 +6,9 @@ all: build
 
 build: bin/srccli bin/dstcli bin/sandbox
 
+rebuild:
+	@make clean && make build
+
 # TODO: maybe use variants?
 bin/srccli:
 	go build -o $(BIN_DIR)/srccli ./src/cmd/srccli

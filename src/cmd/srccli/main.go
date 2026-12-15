@@ -1,35 +1,39 @@
-// Command conn is the gosync client.
-//
-// It dials an antena server and opens a secure encrypted tunnel,
-// allowing read/write of remote files or upload/download from local.
 package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"net"
+
+	"grzelak.com/gosync/src/internal/tools"
 )
+
+var logos *log.Logger
+
+func init() {
+	logos = log.New(log.Default().Writer(), "<SRC | ", 0)
+}
 
 func main() {
 	server := flag.String("server", "localhost:7777", "antena server address")
 	flag.Parse()
 
 	conn, err := net.Dial("tcp", *server)
-	if err != nil {
-		log.Fatalf("conn: dial %s: %v", *server, err)
-	}
+	tools.ExitOnErr(err, fmt.Sprintf("conn dial %s: %v", *server, err))
+
 	defer conn.Close()
-	log.Printf("conn: connected to %s", conn.RemoteAddr())
+	logos.Printf("INFO: conn connected to %s", conn.RemoteAddr())
 
 	// Keep the tunnel open so the session stays observable.
 	buf := make([]byte, 4096)
 	for {
 		n, err := conn.Read(buf)
 		if n > 0 {
-			log.Printf("conn: <- %q", buf[:n])
+			logos.Printf("INFO| conn: <- %q", buf[:n])
 		}
 		if err != nil {
-			log.Printf("conn: tunnel closed: %v", err)
+			logos.Printf("INFO: conn: tunnel closed: %v", err)
 			return
 		}
 	}
