@@ -63,8 +63,6 @@ func main() {
 
 	var spine = SpineIntem{ctx: ctx, logos: logos}
 	cmdBld := exec.CommandContext(spine.ctx, "make", "rebuild")
-	cmdBld.Stdout = os.Stdout
-	cmdBld.Stderr = os.Stdout
 	err = cmdBld.Run()
 	tools.ExitOnErr(err, "bins build failed")
 

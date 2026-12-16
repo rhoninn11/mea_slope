@@ -1,12 +1,10 @@
-// Command antena starts the gosync server.
-//
-// The antena listens for incoming connections from conn clients
-// and mediates access to remote files over an encrypted tunnel.
+// main files
 package main
 
 import (
-	"bufio"
+	"encoding/binary"
 	"flag"
+	"io"
 	"log"
 	"net"
 	"time"
@@ -40,25 +38,77 @@ func main() {
 		}
 	}()
 
-	// TODO: accept connections, establish encrypted tunnel, serve file ops.
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			logos.Printf("INFO: accept: %v", err)
-			continue
+	var doneCh = make(chan struct{})
+	var acceptCh = make(chan net.Conn, 2)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				logos.Printf("ERR: on accept | %s", err.Error())
+				return
+			}
+			acceptCh <- conn
 		}
-		logos.Printf("INFO: client connected: %s", conn.RemoteAddr())
-		go handle(conn)
+	}()
+
+	var letClients = true
+
+looping:
+	for {
+		select {
+		case conn := <-acceptCh:
+			if letClients {
+				go handle(conn, doneCh)
+			}
+		case <-doneCh:
+			if err := ln.Close(); err != nil {
+				logos.Printf("ERR: on accept | %s", err.Error())
+				return
+			}
+			break looping
+		}
 	}
+	logos.Printf("INFO: server finished\n")
 }
 
-func handle(conn net.Conn) {
+func handle(conn net.Conn, doneCh chan struct{}) {
 	defer conn.Close()
 	// Plain-text commands, one per line, e.g. "sync path/to/file".
-	sc := bufio.NewScanner(conn)
-	for sc.Scan() {
-		logos.Printf("INFO: cmd from %s: %q", conn.RemoteAddr(), sc.Text())
-		// TODO: handshake and tunnel logic, act on commands.
+
+	const baked1 uint32 = 6464
+	const baked2 uint32 = 8181
+	const baked3 uint32 = 1313
+
+	var looping = true
+	var lb [4]byte
+	var n uint32
+	var toExit = false
+
+	for looping {
+		_, err := io.ReadFull(conn, lb[:])
+		if err != nil {
+			logos.Printf("ERR: read err | %s\n", err)
+			break
+		}
+		n = binary.BigEndian.Uint32(lb[:])
+		logos.Printf("INFO: reads %d\n", n)
+		if n == baked2 {
+			toExit = true
+			break
+		}
+
+		n = baked3
+		binary.BigEndian.PutUint32(lb[:], n)
+		_, err = conn.Write(lb[:])
+		if err != nil {
+			logos.Printf("ERR: read err | %s\n", err)
+			break
+		}
+		logos.Printf("INFO: writes %d\n", n)
 	}
-	logos.Printf("INFO: client gone: %s", conn.RemoteAddr())
+
+	logos.Printf("INFO: connection with client finished\n")
+	if toExit {
+		doneCh <- struct{}{}
+	}
 }
