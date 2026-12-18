@@ -63,6 +63,7 @@ func main() {
 
 	var spine = SpineIntem{ctx: ctx, logos: logos}
 	cmdBld := exec.CommandContext(spine.ctx, "make", "rebuild")
+	cmdBld.Stderr = os.Stdout
 	err = cmdBld.Run()
 	tools.ExitOnErr(err, "bins build failed")
 
@@ -71,12 +72,14 @@ func main() {
 	cmdDst.Stderr = os.Stdout
 	finishedDst := windUp(cmdDst, logos)
 
+	time.Sleep(time.Millisecond * 3000)
+
 	cmdSrc := exec.CommandContext(spine.ctx, "bin/srccli")
 	cmdSrc.Stdout = os.Stdout
 	cmdSrc.Stderr = os.Stdout
 	finishedSrc := windUp(cmdSrc, logos)
 
-	time.Sleep(time.Millisecond * 5000)
+	time.Sleep(time.Millisecond * 2000)
 
 	var fail = false
 	for _, cmd := range []*exec.Cmd{cmdSrc, cmdDst} {
