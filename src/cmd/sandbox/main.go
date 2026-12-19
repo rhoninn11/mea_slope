@@ -44,11 +44,22 @@ func windUp(cmd *exec.Cmd, l tools.Logos) chan struct{} {
 	tools.ExitOnErr(cmd.Start(), "faild to wind up")
 	go func() {
 		if err := cmd.Wait(); err != nil {
-			l.Logf("ERROR: error on cmd wait | %s", err.Error())
+			code := cmd.ProcessState.ExitCode()
+			l.Logf("ERROR: cmd wait, code %d | %s", code, err.Error())
 		}
 		close(done)
 	}()
 	return done
+}
+
+type WindUper struct {
+	cmds  []*exec.Cmd
+	chans []chan struct{}
+}
+
+func (wu *WindUper) windUp(cmd *exec.Cmd, l tools.Logos) {
+	wu.chans = append(wu.chans, windUp(cmd, l))
+	wu.cmds = append(wu.cmds, cmd)
 }
 
 func main() {
@@ -61,6 +72,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
+	var wUpper = WindUper{}
 	var spine = SpineIntem{ctx: ctx, logos: logos}
 	cmdBld := exec.CommandContext(spine.ctx, "make", "rebuild")
 	cmdBld.Stderr = os.Stdout
@@ -70,19 +82,32 @@ func main() {
 	cmdDst := exec.CommandContext(spine.ctx, "bin/dstcli")
 	cmdDst.Stdout = os.Stdout
 	cmdDst.Stderr = os.Stdout
-	finishedDst := windUp(cmdDst, logos)
+	wUpper.windUp(cmdDst, logos)
 
-	time.Sleep(time.Millisecond * 3000)
+	time.Sleep(time.Millisecond * 1000)
 
 	cmdSrc := exec.CommandContext(spine.ctx, "bin/srccli")
 	cmdSrc.Stdout = os.Stdout
 	cmdSrc.Stderr = os.Stdout
-	finishedSrc := windUp(cmdSrc, logos)
+	wUpper.windUp(cmdSrc, logos)
+
+	time.Sleep(time.Millisecond * 2000)
+
+	cmdSrc1 := exec.CommandContext(spine.ctx, "bin/srccli")
+	cmdSrc1.Stdout = os.Stdout
+	cmdSrc1.Stderr = os.Stdout
+	wUpper.windUp(cmdSrc1, logos)
 
 	time.Sleep(time.Millisecond * 2000)
 
 	var fail = false
-	for _, cmd := range []*exec.Cmd{cmdSrc, cmdDst} {
+	for _, cmd := range wUpper.cmds {
+		code := cmd.ProcessState.ExitCode()
+		if code >= 0 {
+			logos.Logf("+++ INFO: process already exited with %d\n", code)
+			continue
+		}
+
 		if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
 			logos.Logf("!!! ERROR: failed to send SIGINT\n")
 			fail = true
@@ -91,7 +116,8 @@ func main() {
 		}
 	}
 
-	<-finishedDst
-	<-finishedSrc
+	for _, ch := range wUpper.chans {
+		<-ch
+	}
 	logos.Logf("+++ INFO: cmd finished | %v\n", fail)
 }
