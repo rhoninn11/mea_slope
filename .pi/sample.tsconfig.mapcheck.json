@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "typeRoots": ["./node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@earendil-works/pi-coding-agent": ["../../../../../.pi/pi-agent/dist/index.d.ts"],
+      "@earendil-works/pi-ai": ["../../../../../.pi/pi-ai/dist/index.d.ts"],
+      "@earendil-works/pi-tui": ["../../../../../.pi/pi-tui/dist/index.d.ts"]
+    }
+  },
+  "files": ["extensions/conversation-map.ts", "extensions/pkg-link.ts"]
+}
