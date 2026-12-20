@@ -1,6 +1,7 @@
 package comm
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -17,6 +18,8 @@ const (
 	Op1 Operation = iota + 13
 	Op2
 	OpServStop
+	OpSize
+	OpSizeRet
 )
 
 type CommandQueue struct {
@@ -48,6 +51,36 @@ func (cq *CommandQueue) ReadOp(op *uint32) error {
 	*op = binary.BigEndian.Uint32(buf)
 	if verbose {
 		cq.Logos.Printf("INFO: reads %d\n", *op)
+	}
+	return nil
+}
+
+const Block = 256
+
+func (cq *CommandQueue) WriteString(s string) error {
+	var buf [Block]byte
+	copy(buf[:], s)
+	if _, err := cq.Conn.Write(buf[:]); err != nil {
+		return fmt.Errorf("!!! failed to write S | %w\n", err)
+	}
+	if verbose {
+		cq.Logos.Printf("INFO: writes s %q\n", s)
+	}
+	return nil
+}
+
+func (cq *CommandQueue) ReadString(s *string) error {
+	var buf [Block]byte
+	if _, err := io.ReadFull(cq.Conn, buf[:]); err != nil {
+		return fmt.Errorf("!!! failed to read S | %w\n", err)
+	}
+	end := buf[:]
+	if i := bytes.IndexByte(end, 0); i >= 0 {
+		end = end[:min(i, Block)]
+	}
+	*s = string(end)
+	if verbose {
+		cq.Logos.Printf("INFO: reads s %q\n", *s)
 	}
 	return nil
 }

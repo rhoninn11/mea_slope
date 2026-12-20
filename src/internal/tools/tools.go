@@ -20,6 +20,19 @@ func HumanSize(size int) string {
 	}
 }
 
+func HumanSize2(size int64) string {
+	switch {
+	case size >= 1<<30:
+		return fmt.Sprintf("%.1fGB", float64(size)/(1<<30))
+	case size >= 1<<20:
+		return fmt.Sprintf("%.1fMB", float64(size)/(1<<20))
+	case size >= 1<<10:
+		return fmt.Sprintf("%.1fKB", float64(size)/(1<<10))
+	default:
+		return fmt.Sprintf("%dB", size)
+	}
+}
+
 func TestEndOnErr(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)

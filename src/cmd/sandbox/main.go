@@ -17,9 +17,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"syscall"
 	"time"
 
@@ -34,12 +36,14 @@ const (
 	pairTimeout  = 30 * time.Second
 )
 
-type SpineIntem = struct {
-	ctx   context.Context
-	logos tools.Logos
+// to spin multiple command
+
+type CmdSpinner struct {
+	cmds  []*exec.Cmd
+	chans []chan struct{}
 }
 
-func windUp(cmd *exec.Cmd, l tools.Logos) chan struct{} {
+func (cs *CmdSpinner) windUp(cmd *exec.Cmd, l tools.Logos) {
 	done := make(chan struct{})
 	tools.ExitOnErr(cmd.Start(), "faild to wind up")
 	go func() {
@@ -49,59 +53,72 @@ func windUp(cmd *exec.Cmd, l tools.Logos) chan struct{} {
 		}
 		close(done)
 	}()
-	return done
+
+	cs.chans = append(cs.chans, done)
+	cs.cmds = append(cs.cmds, cmd)
 }
 
-type WindUper struct {
-	cmds  []*exec.Cmd
-	chans []chan struct{}
-}
-
-func (wu *WindUper) windUp(cmd *exec.Cmd, l tools.Logos) {
-	wu.chans = append(wu.chans, windUp(cmd, l))
-	wu.cmds = append(wu.cmds, cmd)
+type Spine = struct {
+	ctx   context.Context
+	logos tools.Logos
 }
 
 func main() {
-	var logos = tools.DualStdoutFile("_fs/sandbox.log")
+	var logPath = "_fs/sandbox.log"
+	var logos = tools.DualStdoutFile(logPath)
 	logos.Logf("we are logging here")
 
-	err := fsx.RandoSpawn("_fs", "sandbox", logos)
-	tools.ExitOnErr(err, "sandbox spawn failed")
+	var srcfs, err = fsx.RandoSpawn("_fs", "sandbox", logos)
+	tools.ExitOnErr(err, "no sandbox")
+	_ = srcfs
+
+	var dstfs = path.Join("_fs", "dstfs")
+	err = os.MkdirAll(dstfs, 0o755)
+	tools.ExitOnErr(err, "no dstfs")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	var wUpper = WindUper{}
-	var spine = SpineIntem{ctx: ctx, logos: logos}
+	var spine = Spine{ctx: ctx, logos: logos}
+	var cout io.Writer = os.Stdout
+
 	cmdBld := exec.CommandContext(spine.ctx, "make", "rebuild")
-	cmdBld.Stderr = os.Stdout
+	cmdBld.Stderr = cout
 	err = cmdBld.Run()
 	tools.ExitOnErr(err, "bins build failed")
 
+	var spinner = CmdSpinner{}
+
 	cmdDst := exec.CommandContext(spine.ctx, "bin/dstcli")
-	cmdDst.Stdout = os.Stdout
-	cmdDst.Stderr = os.Stdout
-	wUpper.windUp(cmdDst, logos)
+	cmdDst.Stdout = cout
+	cmdDst.Stderr = cout
+	spinner.windUp(cmdDst, logos)
 
 	time.Sleep(time.Millisecond * 1000)
 
-	cmdSrc := exec.CommandContext(spine.ctx, "bin/srccli")
-	cmdSrc.Stdout = os.Stdout
-	cmdSrc.Stderr = os.Stdout
-	wUpper.windUp(cmdSrc, logos)
+	cmdSrc := exec.CommandContext(spine.ctx, "bin/srccli", "-size", logPath)
+	cmdSrc.Stdout = cout
+	cmdSrc.Stderr = cout
+	spinner.windUp(cmdSrc, logos)
 
 	time.Sleep(time.Millisecond * 2000)
 
 	cmdSrc1 := exec.CommandContext(spine.ctx, "bin/srccli")
-	cmdSrc1.Stdout = os.Stdout
-	cmdSrc1.Stderr = os.Stdout
-	wUpper.windUp(cmdSrc1, logos)
+	cmdSrc1.Stdout = cout
+	cmdSrc1.Stderr = cout
+	spinner.windUp(cmdSrc1, logos)
 
-	time.Sleep(time.Millisecond * 2000)
+	time.Sleep(time.Millisecond * 1000)
+
+	cmdSrc2 := exec.CommandContext(spine.ctx, "bin/srccli", "-stop")
+	cmdSrc2.Stdout = cout
+	cmdSrc2.Stderr = cout
+	spinner.windUp(cmdSrc2, logos)
+
+	time.Sleep(time.Millisecond * 1000)
 
 	var fail = false
-	for _, cmd := range wUpper.cmds {
+	for _, cmd := range spinner.cmds {
 		code := cmd.ProcessState.ExitCode()
 		if code >= 0 {
 			logos.Logf("+++ INFO: process already exited with %d\n", code)
@@ -116,7 +133,7 @@ func main() {
 		}
 	}
 
-	for _, ch := range wUpper.chans {
+	for _, ch := range spinner.chans {
 		<-ch
 	}
 	logos.Logf("+++ INFO: cmd finished | %v\n", fail)

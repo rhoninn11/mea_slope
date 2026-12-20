@@ -6,12 +6,14 @@ import (
 	"log"
 	"net"
 	"time"
+
+	"grzelak.com/gosync/src/internal/tools"
 )
 
 var logos *log.Logger
 
 func init() {
-	logos = log.New(log.Default().Writer(), ">DST | ", 0)
+	logos = log.New(log.Default().Writer(), tools.Green.Paint(">DST | "), 0)
 }
 
 func main() {

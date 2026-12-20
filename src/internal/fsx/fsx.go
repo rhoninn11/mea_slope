@@ -113,21 +113,21 @@ func randomContent(path string, size int) error {
 }
 
 // ---- fs spawn zone ---
-func RandoSpawn(root string, leaf string, l tools.Logos) error {
+func RandoSpawn(root string, leaf string, l tools.Logos) (string, error) {
 	var dir = filepath.Join(root, leaf)
 	if err := os.RemoveAll(dir); err != nil {
-		return err
+		return "", err
 	}
 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return "", err
 	}
 
 	for _, spec := range Specs {
 		if err := spawnSpec(dir, spec); err != nil {
-			return fmt.Errorf("spawn %s: %w", spec.String(), err)
+			return "", fmt.Errorf("spawn %s: %w", spec.String(), err)
 		}
 		l.Logf("+++ spawned %s\n", spec.String())
 	}
-	return nil
+	return dir, nil
 }
