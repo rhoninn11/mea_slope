@@ -53,12 +53,15 @@ func main() {
 
 	var letClients = true
 
+	var clientId int = 0
 looping:
 	for {
 		select {
 		case conn := <-acceptCh:
 			if letClients {
-				go clientLogic(conn, doneCh)
+				go clientLogic(conn, clientId, doneCh)
+				logos.Printf("INFO: new client (%d)", clientId)
+				clientId += 1
 			}
 		case <-doneCh:
 			if err := ln.Close(); err != nil {
